@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RetroRack – Vintage Inventory Manager</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="branding">
+          <span class="logo-mark" aria-hidden="true"></span>
+          <div>
+            <h1>RetroRack</h1>
+            <p>Curated vintage clothing inventory</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="toggleThemeBtn" class="ghost-btn" type="button">
+            Toggle theme
+          </button>
+          <button id="addItemBtn" class="primary-btn" type="button">
+            + Add item
+          </button>
+        </div>
+      </header>
+
+      <main class="app-main">
+        <section class="dashboard-row" aria-label="Inventory overview">
+          <article class="dashboard-card">
+            <p class="dashboard-label">Total pieces</p>
+            <p id="statTotalItems" class="dashboard-value">0</p>
+          </article>
+          <article class="dashboard-card">
+            <p class="dashboard-label">Available</p>
+            <p id="statAvailableItems" class="dashboard-value">0</p>
+          </article>
+          <article class="dashboard-card">
+            <p class="dashboard-label">Sold</p>
+            <p id="statSold" class="dashboard-value">0</p>
+          </article>
+          <article class="dashboard-card">
+            <p class="dashboard-label">Total revenue</p>
+            <p id="statTotalRevenue" class="dashboard-value">—</p>
+          </article>
+        </section>
+
+        <section class="filters-card">
+          <div class="filters-row">
+            <div class="field">
+              <label for="searchInput">Search</label>
+              <div class="field-with-icon">
+                <span class="icon">🔍</span>
+                <input
+                  id="searchInput"
+                  type="search"
+                  placeholder="Search by name, era..."
+                />
+              </div>
+            </div>
+            <div class="field">
+              <label for="eraFilter">Era</label>
+              <select id="eraFilter">
+                <option value="">All eras</option>
+                <option value="80s">80s</option>
+                <option value="90s">90s</option>
+                <option value="y2k">Y2K</option>
+                <option value="2000s">2000s</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sizeFilter">Size</label>
+              <select id="sizeFilter">
+                <option value="">All sizes</option>
+                <option value="S">S</option>
+                <option value="M">M</option>
+                <option value="L">L</option>
+                <option value="XL">XL</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="statusFilter">Status</label>
+              <select id="statusFilter">
+                <option value="">All</option>
+                <option value="available">Available only</option>
+                <option value="sold">Sold only</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="inventory-card">
+          <header class="inventory-header">
+            <div>
+              <h2>Inventory</h2>
+              <p id="inventorySummary" class="muted-text">
+                0 items
+              </p>
+            </div>
+            <div class="header-right">
+              <button id="clearAllBtn" class="danger-outline-btn" type="button">
+                Clear all
+              </button>
+            </div>
+          </header>
+
+          <div class="inventory-table-wrapper">
+            <div id="inventoryCardsContainer" class="inventory-cards">
+              <!-- Item cards rendered by JS -->
+            </div>
+            <div id="emptyState" class="empty-state">
+              <h3>No items yet</h3>
+              <p>Add your first vintage piece to get started.</p>
+              <button
+                id="emptyAddItemBtn"
+                class="primary-btn"
+                type="button"
+              >
+                + Add item
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <span>RetroRack</span>
+        <span class="dot-separator"></span>
+        <span>Local, in-browser inventory only</span>
+      </footer>
+    </div>
+
+    <!-- Item modal -->
+    <div id="itemModalOverlay" class="modal-overlay" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle">
+        <header class="modal-header">
+          <div>
+            <h2 id="itemModalTitle">Add item</h2>
+            <p id="itemModalSubtitle" class="muted-text">
+              Capture the essentials of your piece.
+            </p>
+          </div>
+          <button id="closeItemModalBtn" class="icon-btn" type="button" aria-label="Close">
+            ✕
+          </button>
+        </header>
+
+        <form id="itemForm" class="modal-body">
+          <input type="hidden" id="itemIdInput" />
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="nameInput">Name <span class="required">*</span></label>
+              <input
+                id="nameInput"
+                type="text"
+                required
+                placeholder="e.g. Cropped graphic tee"
+              />
+            </div>
+
+            <div class="field">
+              <label for="categoryInput">Category</label>
+              <select id="categoryInput">
+                <option value="">Select category</option>
+                <option value="top">Top</option>
+                <option value="bottom">Bottom</option>
+                <option value="jacket">Jacket</option>
+                <option value="dress">Dress</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="eraInput">Era</label>
+              <select id="eraInput">
+                <option value="">Select era</option>
+                <option value="80s">80s</option>
+                <option value="90s">90s</option>
+                <option value="y2k">Y2K</option>
+                <option value="2000s">2000s</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="sizeInput">Size</label>
+              <select id="sizeInput">
+                <option value="">Select size</option>
+                <option value="S">S</option>
+                <option value="M">M</option>
+                <option value="L">L</option>
+                <option value="XL">XL</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="priceInput">Price</label>
+              <input
+                id="priceInput"
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="0.00"
+              />
+            </div>
+
+            <div class="field">
+              <label for="statusInput">Status</label>
+              <select id="statusInput">
+                <option value="available">Available</option>
+                <option value="sold">Sold</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <div class="left">
+              <p id="formError" class="form-error" aria-live="polite"></p>
+            </div>
+            <div class="right">
+              <button
+                type="button"
+                class="ghost-btn"
+                id="cancelItemBtn"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                class="primary-btn"
+                id="saveItemBtn"
+              >
+                Save item
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
+
