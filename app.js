@@ -1,32 +1,24 @@
-// Simple inventory manager for RetroRack
-// Data is stored in localStorage under this key:
-const STORAGE_KEY = "retrorack_inventory_v1";
+// RetroRack – vintage clothing inventory (localStorage)
+const STORAGE_KEY = "retrorack_inventory_v2";
 const THEME_KEY = "retrorack_theme";
 
 /**
  * @typedef {Object} InventoryItem
  * @property {string} id
  * @property {string} name
- * @property {string} brand
  * @property {string} category
  * @property {string} era
  * @property {string} size
- * @property {string} condition
- * @property {string} location
- * @property {number|null} cost
  * @property {number|null} price
  * @property {string} status
- * @property {string} notes
+ * @property {string} [imageUrl]
+ * @property {string} [imageData]
  * @property {number} createdAt
  */
 
 /** @type {InventoryItem[]} */
 let inventory = [];
 
-// UI state
-let currentSort = "createdAt_desc";
-
-// DOM refs
 const refs = {};
 
 function $(id) {
@@ -39,7 +31,6 @@ function initRefs() {
   refs.emptyAddItemBtn = $("emptyAddItemBtn");
   refs.clearAllBtn = $("clearAllBtn");
 
-  // Dashboard stats
   refs.statTotalItems = $("statTotalItems");
   refs.statAvailableItems = $("statAvailableItems");
   refs.statSold = $("statSold");
@@ -54,7 +45,6 @@ function initRefs() {
   refs.emptyState = $("emptyState");
   refs.inventorySummary = $("inventorySummary");
 
-  // Modal + form
   refs.itemModalOverlay = $("itemModalOverlay");
   refs.itemModalTitle = $("itemModalTitle");
   refs.itemModalSubtitle = $("itemModalSubtitle");
@@ -64,6 +54,9 @@ function initRefs() {
 
   refs.itemIdInput = $("itemIdInput");
   refs.nameInput = $("nameInput");
+  refs.imageUrlInput = $("imageUrlInput");
+  refs.imageFileInput = $("imageFileInput");
+  refs.imageFileHint = $("imageFileHint");
   refs.categoryInput = $("categoryInput");
   refs.eraInput = $("eraInput");
   refs.sizeInput = $("sizeInput");
@@ -75,26 +68,41 @@ function initRefs() {
 // ---------- Storage ----------
 function loadInventory() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    let raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw && STORAGE_KEY === "retrorack_inventory_v2") {
+      raw = localStorage.getItem("retrorack_inventory_v1");
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length) {
+            const migrated = parsed.map((item) => ({
+              ...item,
+              imageUrl: item.imageUrl || "",
+              imageData: item.imageData || "",
+            }));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+            raw = localStorage.getItem(STORAGE_KEY);
+          }
+        } catch (_) {}
+      }
+    }
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.map((item) => {
-      const mappedStatus =
+      const status =
         item.status === "in_stock" || item.status === "reserved"
           ? "available"
           : item.status || "available";
       return {
         ...item,
-        status: mappedStatus,
-        cost:
-          item.cost === null || item.cost === undefined
-            ? null
-            : Number(item.cost),
+        status,
         price:
           item.price === null || item.price === undefined
             ? null
             : Number(item.price),
+        imageUrl: item.imageUrl || "",
+        imageData: item.imageData || "",
       };
     });
   } catch {
@@ -105,119 +113,102 @@ function loadInventory() {
 function saveInventory() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(inventory));
-  } catch {
-    // ignore storage errors
-  }
+  } catch (_) {}
 }
 
 function loadTheme() {
   try {
     const value = localStorage.getItem(THEME_KEY);
-    if (!value) {
-      // Default to light, with optional toggle to a deeper, cozy dark mode.
-      document.documentElement.setAttribute("data-theme", "light");
-      return;
-    }
-    document.documentElement.setAttribute("data-theme", value);
-  } catch {
-    // ignore
-  }
+    document.documentElement.setAttribute("data-theme", value || "light");
+  } catch (_) {}
 }
 
 function toggleTheme() {
-  const current =
-    document.documentElement.getAttribute("data-theme") || "dark";
-  const next = current === "dark" ? "light" : "dark";
+  const current = document.documentElement.getAttribute("data-theme") || "light";
+  const next = current === "light" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", next);
   try {
     localStorage.setItem(THEME_KEY, next);
-  } catch {
-    // ignore
-  }
+  } catch (_) {}
 }
 
 // ---------- Helpers ----------
 function createId() {
-  return (
-    Date.now().toString(36) + Math.random().toString(36).substring(2, 8)
-  );
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 }
 
 function formatMoney(value) {
-  if (value === null || value === undefined || Number.isNaN(value)) {
-    return "—";
-  }
-  return "$" + value.toFixed(2);
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  return "$" + Number(value).toFixed(2);
 }
 
 function humanStatus(status) {
-  switch (status) {
-    case "available":
-      return "Available";
-    case "sold":
-      return "Sold";
-    default:
-      return status;
-  }
+  return status === "available" ? "Available" : status === "sold" ? "Sold" : status || "—";
 }
 
-function humanCondition(condition) {
-  if (!condition) return "—";
-  return condition[0].toUpperCase() + condition.slice(1);
+function readFileAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Failed to read file"));
+    reader.readAsDataURL(file);
+  });
 }
 
 // ---------- Modal ----------
 function openModal(mode, item) {
   refs.itemForm.reset();
   refs.formError.textContent = "";
+  if (refs.imageFileHint) refs.imageFileHint.textContent = "Replaces URL if chosen.";
 
   if (mode === "edit" && item) {
     refs.itemModalTitle.textContent = "Edit item";
-    refs.itemModalSubtitle.textContent =
-      "Update details for this vintage piece.";
+    refs.itemModalSubtitle.textContent = "Update details for this piece.";
     refs.itemIdInput.value = item.id;
     refs.nameInput.value = item.name || "";
+    refs.imageUrlInput.value = item.imageUrl || "";
     refs.categoryInput.value = item.category || "";
     refs.eraInput.value = item.era || "";
     refs.sizeInput.value = item.size || "";
     refs.priceInput.value =
-      item.price === null || item.price === undefined ? "" : item.price;
+      item.price != null && !Number.isNaN(item.price) ? String(item.price) : "";
     refs.statusInput.value = item.status || "available";
   } else {
     refs.itemModalTitle.textContent = "Add item";
-    refs.itemModalSubtitle.textContent =
-      "Capture the essentials of your piece.";
+    refs.itemModalSubtitle.textContent = "Add a new piece to your inventory.";
     refs.itemIdInput.value = "";
     refs.statusInput.value = "available";
   }
 
   refs.itemModalOverlay.classList.add("open");
+  refs.itemModalOverlay.setAttribute("aria-hidden", "false");
   refs.nameInput.focus();
 }
 
 function closeModal() {
   refs.itemModalOverlay.classList.remove("open");
+  refs.itemModalOverlay.setAttribute("aria-hidden", "true");
 }
 
-// ---------- Inventory operations ----------
+// ---------- CRUD ----------
 /**
- * @param {Partial<InventoryItem>} values
+ * @param {Partial<InventoryItem> & { imageUrl?: string; imageData?: string }} values
  */
 function addItem(values) {
-  const now = Date.now();
   const item = {
     id: createId(),
-    name: values.name || "",
-    category: values.category || "",
-    era: values.era || "",
-    size: values.size || "",
+    name: String(values.name || "").trim(),
+    category: String(values.category || ""),
+    era: String(values.era || ""),
+    size: String(values.size || ""),
     price:
-      values.price === null || values.price === undefined
-        ? null
-        : Number(values.price),
-    status: values.status || "available",
-    notes: values.notes || "",
-    createdAt: now,
+      values.price !== null && values.price !== undefined && values.price !== ""
+        ? Number(values.price)
+        : null,
+    status: values.status === "sold" ? "sold" : "available",
+    imageUrl: values.imageUrl || "",
+    imageData: values.imageData || "",
+    createdAt: Date.now(),
   };
   inventory.push(item);
   saveInventory();
@@ -226,27 +217,24 @@ function addItem(values) {
 
 /**
  * @param {string} id
- * @param {Partial<InventoryItem>} updates
+ * @param {Partial<InventoryItem> & { imageUrl?: string; imageData?: string }} updates
  */
 function updateItem(id, updates) {
   const idx = inventory.findIndex((i) => i.id === id);
   if (idx === -1) return;
   const existing = inventory[idx];
+  const price =
+    updates.price !== undefined && updates.price !== null && updates.price !== ""
+      ? Number(updates.price)
+      : updates.price === null || updates.price === ""
+        ? null
+        : existing.price;
   inventory[idx] = {
     ...existing,
     ...updates,
-    cost:
-      updates.cost === undefined
-        ? existing.cost
-        : updates.cost === null || updates.cost === ""
-        ? null
-        : Number(updates.cost),
-    price:
-      updates.price === undefined
-        ? existing.price
-        : updates.price === null || updates.price === ""
-        ? null
-        : Number(updates.price),
+    price: Number.isNaN(price) ? existing.price : price,
+    imageUrl: updates.imageUrl !== undefined ? updates.imageUrl : existing.imageUrl,
+    imageData: updates.imageData !== undefined ? updates.imageData : existing.imageData,
   };
   saveInventory();
   render();
@@ -255,13 +243,7 @@ function updateItem(id, updates) {
 function deleteItem(id) {
   const idx = inventory.findIndex((i) => i.id === id);
   if (idx === -1) return;
-  if (
-    !window.confirm(
-      "Remove this item from your inventory? This cannot be undone."
-    )
-  ) {
-    return;
-  }
+  if (!window.confirm("Remove this item from your inventory? This cannot be undone.")) return;
   inventory.splice(idx, 1);
   saveInventory();
   render();
@@ -274,53 +256,36 @@ function markAsSold(id) {
 }
 
 function clearAll() {
-  if (
-    !inventory.length ||
-    !window.confirm(
-      "Clear all items from your inventory? This cannot be undone."
-    )
-  ) {
-    return;
-  }
+  if (!inventory.length) return;
+  if (!window.confirm("Clear all items from your inventory? This cannot be undone.")) return;
   inventory = [];
   saveInventory();
   render();
 }
 
-// ---------- Filtering + sorting ----------
+// ---------- Filtering ----------
 function getFilteredAndSorted() {
-  const search = refs.searchInput.value.trim().toLowerCase();
-  const era = refs.eraFilter.value;
-  const size = refs.sizeFilter.value;
-  const status = refs.statusFilter.value;
+  const search = (refs.searchInput && refs.searchInput.value.trim()) || "";
+  const era = (refs.eraFilter && refs.eraFilter.value) || "";
+  const size = (refs.sizeFilter && refs.sizeFilter.value) || "";
+  const status = (refs.statusFilter && refs.statusFilter.value) || "";
 
   let list = [...inventory];
 
   if (search) {
-    list = list.filter((item) => {
-      const target =
-        (item.name || "") +
-        " " +
-        (item.notes || "") +
-        " " +
-        (item.era || "");
-      return target.toLowerCase().includes(search);
-    });
+    const q = search.toLowerCase();
+    list = list.filter(
+      (item) =>
+        (item.name || "").toLowerCase().includes(q) ||
+        (item.era || "").toLowerCase().includes(q) ||
+        (item.category || "").toLowerCase().includes(q)
+    );
   }
+  if (era) list = list.filter((item) => (item.era || "").toLowerCase() === era);
+  if (size) list = list.filter((item) => (item.size || "").toUpperCase() === size);
+  if (status) list = list.filter((item) => item.status === status);
 
-  if (size) {
-    list = list.filter((item) => (item.size || "").toUpperCase() === size);
-  }
-  if (era) {
-    list = list.filter((item) => (item.era || "").toLowerCase() === era);
-  }
-  if (status) {
-    list = list.filter((item) => item.status === status);
-  }
-
-  // Always show newest pieces first
-  list.sort((a, b) => b.createdAt - a.createdAt);
-
+  list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   return list;
 }
 
@@ -331,133 +296,148 @@ function renderSummary(list) {
   const available = inventory.filter((i) => i.status === "available").length;
   const sold = inventory.filter((i) => i.status === "sold").length;
   const totalRevenue = inventory.reduce((sum, item) => {
-    if (item.status !== "sold" || item.price == null || Number.isNaN(item.price)) {
-      return sum;
-    }
+    if (item.status !== "sold" || item.price == null || Number.isNaN(item.price)) return sum;
     return sum + Number(item.price);
   }, 0);
 
-  let text = `${filtered} item${filtered === 1 ? "" : "s"}`;
-  if (filtered !== total) {
-    text += ` (of ${total})`;
-  }
-  text += ` • Available: ${available}`;
-  text += ` • Sold: ${sold}`;
+  const text =
+    `${filtered} item${filtered === 1 ? "" : "s"}` +
+    (filtered !== total ? ` (of ${total})` : "") +
+    ` · Available: ${available} · Sold: ${sold}`;
+  if (refs.inventorySummary) refs.inventorySummary.textContent = text;
 
-  refs.inventorySummary.textContent = text;
-
-  // Update dashboard tiles if present
-  if (refs.statTotalItems) {
-    refs.statTotalItems.textContent = String(total);
-  }
-  if (refs.statAvailableItems) {
-    refs.statAvailableItems.textContent = String(available);
-  }
-  if (refs.statSold) {
-    refs.statSold.textContent = String(sold);
-  }
+  if (refs.statTotalItems) refs.statTotalItems.textContent = String(total);
+  if (refs.statAvailableItems) refs.statAvailableItems.textContent = String(available);
+  if (refs.statSold) refs.statSold.textContent = String(sold);
   if (refs.statTotalRevenue) {
-    refs.statTotalRevenue.textContent =
-      totalRevenue > 0 ? formatMoney(totalRevenue) : "—";
+    refs.statTotalRevenue.textContent = totalRevenue > 0 ? formatMoney(totalRevenue) : "—";
   }
 }
 
-function renderTableRows(list) {
+function getItemImageSrc(item) {
+  if (item.imageData) return item.imageData;
+  if (item.imageUrl && item.imageUrl.trim()) return item.imageUrl.trim();
+  return null;
+}
+
+function renderCards(list) {
   const container = refs.inventoryCardsContainer;
+  const emptyEl = refs.emptyState;
+  if (!container) return;
+
   container.innerHTML = "";
 
   if (!list.length) {
-    refs.emptyState.style.display = "flex";
+    if (emptyEl) {
+      emptyEl.style.display = "flex";
+      emptyEl.classList.add("empty-visible");
+    }
     return;
   }
 
-  refs.emptyState.style.display = "none";
+  if (emptyEl) {
+    emptyEl.style.display = "none";
+    emptyEl.classList.remove("empty-visible");
+  }
 
   const fragment = document.createDocumentFragment();
 
   list.forEach((item) => {
     const card = document.createElement("article");
-    card.className = "inventory-card-item";
-    if (item.status === "sold") {
-      card.classList.add("is-sold");
-    }
+    card.className = "inventory-card-item" + (item.status === "sold" ? " is-sold" : "");
+    card.setAttribute("data-id", item.id);
 
-    const image = document.createElement("div");
-    image.className = "card-image-placeholder";
-    image.textContent = "Image coming soon";
-    card.appendChild(image);
+    const imgSrc = getItemImageSrc(item);
+    const imgWrap = document.createElement("div");
+    imgWrap.className = "card-image-wrap";
+    if (imgSrc) {
+      const img = document.createElement("img");
+      img.className = "card-image";
+      img.src = imgSrc;
+      img.alt = item.name || "Item";
+      img.loading = "lazy";
+      img.onerror = function () {
+        this.style.display = "none";
+        const pl = imgWrap.querySelector(".card-image-placeholder");
+        if (pl) pl.classList.add("visible");
+      };
+      imgWrap.appendChild(img);
+      const placeholder = document.createElement("div");
+      placeholder.className = "card-image-placeholder";
+      placeholder.setAttribute("aria-hidden", "true");
+      placeholder.textContent = "No image";
+      imgWrap.appendChild(placeholder);
+    } else {
+      const placeholder = document.createElement("div");
+      placeholder.className = "card-image-placeholder visible";
+      placeholder.textContent = "No image";
+      imgWrap.appendChild(placeholder);
+    }
+    card.appendChild(imgWrap);
 
     const header = document.createElement("div");
     header.className = "card-header";
-
-    const titleBox = document.createElement("div");
     const title = document.createElement("h3");
     title.className = "card-title";
-    title.textContent = item.name || "Untitled piece";
-
+    title.textContent = item.name || "Untitled";
     const meta = document.createElement("p");
     meta.className = "card-meta";
     const metaParts = [];
     if (item.era) metaParts.push(item.era.toUpperCase());
-    if (item.size) metaParts.push(`Size ${item.size.toUpperCase()}`);
-    meta.textContent = metaParts.join(" • ");
-
-    titleBox.appendChild(title);
-    if (metaParts.length) {
-      titleBox.appendChild(meta);
-    }
-
-    const price = document.createElement("div");
-    price.className = "card-price";
-    price.textContent = formatMoney(item.price);
-
-    header.appendChild(titleBox);
-    header.appendChild(price);
+    if (item.size) metaParts.push("Size " + item.size.toUpperCase());
+    meta.textContent = metaParts.length ? metaParts.join(" · ") : "—";
+    const priceEl = document.createElement("div");
+    priceEl.className = "card-price";
+    priceEl.textContent = formatMoney(item.price);
+    header.appendChild(title);
+    header.appendChild(meta);
+    header.appendChild(priceEl);
     card.appendChild(header);
 
     const footer = document.createElement("div");
     footer.className = "card-footer";
-
     const statusPill = document.createElement("span");
-    const pillClasses = ["pill"];
-    if (item.status === "available") {
-      pillClasses.push("pill-success");
-    } else if (item.status === "sold") {
-      pillClasses.push("pill-danger");
-    } else {
-      pillClasses.push("pill-soft");
-    }
-    statusPill.className = pillClasses.join(" ");
+    statusPill.className =
+      "pill " +
+      (item.status === "available" ? "pill-available" : "pill-sold");
     statusPill.textContent = humanStatus(item.status);
-
+    footer.appendChild(statusPill);
     const actions = document.createElement("div");
-    actions.className = "cell-actions";
-
+    actions.className = "card-actions";
     const editBtn = document.createElement("button");
     editBtn.type = "button";
-    editBtn.className = "ghost-btn btn-ghost-small";
+    editBtn.className = "ghost-btn btn-sm";
     editBtn.textContent = "Edit";
-    editBtn.addEventListener("click", () => openModal("edit", item));
-
+    editBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      openModal("edit", item);
+    });
     const soldBtn = document.createElement("button");
     soldBtn.type = "button";
-    soldBtn.className = "ghost-btn btn-ghost-small";
-    soldBtn.textContent = item.status === "sold" ? "Sold" : "Mark as sold";
+    soldBtn.className = "ghost-btn btn-sm";
+    soldBtn.textContent = item.status === "sold" ? "Sold" : "Mark sold";
     soldBtn.disabled = item.status === "sold";
-    soldBtn.addEventListener("click", () => markAsSold(item.id));
-
-    actions.appendChild(editBtn);
-    actions.appendChild(soldBtn);
-
-    footer.appendChild(statusPill);
+    soldBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      markAsSold(item.id);
+    });
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "ghost-btn btn-sm btn-danger-sm";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      deleteItem(item.id);
+    });
+    actions.append(editBtn, soldBtn, delBtn);
     footer.appendChild(actions);
     card.appendChild(footer);
 
     if (item.status === "sold") {
-      const soldOverlay = document.createElement("span");
-      soldOverlay.className = "sold-badge-overlay";
-      soldOverlay.textContent = "SOLD";
-      card.appendChild(soldOverlay);
+      const badge = document.createElement("span");
+      badge.className = "sold-badge";
+      badge.textContent = "SOLD";
+      card.appendChild(badge);
     }
 
     fragment.appendChild(card);
@@ -469,84 +449,109 @@ function renderTableRows(list) {
 function render() {
   const list = getFilteredAndSorted();
   renderSummary(list);
-  renderTableRows(list);
+  renderCards(list);
 }
 
-// ---------- Event wiring ----------
-function onFormSubmit(event) {
-  event.preventDefault();
+// ---------- Form submit ----------
+async function onFormSubmit(e) {
+  e.preventDefault();
+  if (!refs.formError) return;
   refs.formError.textContent = "";
 
-  const name = refs.nameInput.value.trim();
+  const name = (refs.nameInput && refs.nameInput.value || "").trim();
   if (!name) {
-    refs.formError.textContent = "Name is required.";
-    refs.nameInput.focus();
+    refs.formError.textContent = "Item name is required.";
+    if (refs.nameInput) refs.nameInput.focus();
     return;
   }
 
-  const isEdit = !!refs.itemIdInput.value;
+  const isEdit = !!(refs.itemIdInput && refs.itemIdInput.value);
+  const id = refs.itemIdInput ? refs.itemIdInput.value : "";
+  const existing = isEdit ? inventory.find((i) => i.id === id) : null;
+
+  let imageUrl = (refs.imageUrlInput && refs.imageUrlInput.value || "").trim();
+  let imageData = "";
+  const fileInput = refs.imageFileInput && refs.imageFileInput.files && refs.imageFileInput.files[0];
+  if (fileInput) {
+    try {
+      imageData = await readFileAsDataURL(fileInput);
+      imageUrl = "";
+    } catch (_) {
+      refs.formError.textContent = "Could not read image file.";
+      return;
+    }
+  } else if (isEdit && existing) {
+    imageData = existing.imageData || "";
+    if (!imageUrl) imageUrl = existing.imageUrl || "";
+  }
+
+  const priceVal = refs.priceInput && refs.priceInput.value.trim();
+  const price = priceVal === "" ? null : Number(priceVal);
+  if (priceVal !== "" && (Number.isNaN(price) || price < 0)) {
+    refs.formError.textContent = "Enter a valid price.";
+    if (refs.priceInput) refs.priceInput.focus();
+    return;
+  }
+
   const values = {
     name,
-    brand: refs.brandInput.value.trim(),
-    category: refs.categoryInput.value,
-    size: refs.sizeInput.value.trim(),
-    condition: refs.conditionInput.value,
-    location: refs.locationInput.value.trim(),
-    cost: refs.costInput.value ? Number(refs.costInput.value) : null,
-    price: refs.priceInput.value ? Number(refs.priceInput.value) : null,
-    status: refs.statusInput.value,
-    notes: refs.notesInput.value.trim(),
+    category: (refs.categoryInput && refs.categoryInput.value) || "",
+    era: (refs.eraInput && refs.eraInput.value) || "",
+    size: (refs.sizeInput && refs.sizeInput.value) || "",
+    price,
+    status: (refs.statusInput && refs.statusInput.value) || "available",
+    imageUrl,
+    imageData,
   };
 
   if (isEdit) {
-    updateItem(refs.itemIdInput.value, values);
+    updateItem(id, values);
   } else {
     addItem(values);
   }
-
   closeModal();
 }
 
+// ---------- Events ----------
 function attachEventListeners() {
-  refs.toggleThemeBtn.addEventListener("click", toggleTheme);
+  if (refs.toggleThemeBtn) refs.toggleThemeBtn.addEventListener("click", toggleTheme);
 
   const openAdd = () => openModal("create", null);
-  refs.addItemBtn.addEventListener("click", openAdd);
-  refs.emptyAddItemBtn.addEventListener("click", openAdd);
+  if (refs.addItemBtn) refs.addItemBtn.addEventListener("click", openAdd);
+  if (refs.emptyAddItemBtn) refs.emptyAddItemBtn.addEventListener("click", openAdd);
 
-  refs.clearAllBtn.addEventListener("click", clearAll);
+  if (refs.clearAllBtn) refs.clearAllBtn.addEventListener("click", clearAll);
 
-  refs.closeItemModalBtn.addEventListener("click", closeModal);
-  refs.cancelItemBtn.addEventListener("click", closeModal);
-  refs.itemModalOverlay.addEventListener("click", (e) => {
-    if (e.target === refs.itemModalOverlay) {
+  if (refs.closeItemModalBtn) refs.closeItemModalBtn.addEventListener("click", closeModal);
+  if (refs.cancelItemBtn) refs.cancelItemBtn.addEventListener("click", closeModal);
+  if (refs.itemModalOverlay) {
+    refs.itemModalOverlay.addEventListener("click", (ev) => {
+      if (ev.target === refs.itemModalOverlay) closeModal();
+    });
+  }
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && refs.itemModalOverlay && refs.itemModalOverlay.classList.contains("open")) {
       closeModal();
     }
   });
 
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && refs.itemModalOverlay.classList.contains("open")) {
-      closeModal();
-    }
+  if (refs.itemForm) refs.itemForm.addEventListener("submit", onFormSubmit);
+
+  [refs.searchInput, refs.eraFilter, refs.sizeFilter, refs.statusFilter].forEach((el) => {
+    if (!el) return;
+    el.addEventListener(el === refs.searchInput ? "input" : "change", render);
   });
 
-  refs.itemForm.addEventListener("submit", onFormSubmit);
-
-  const filterInputs = [
-    refs.searchInput,
-    refs.sizeFilter,
-    refs.eraFilter,
-    refs.statusFilter,
-  ];
-  filterInputs.forEach((el) => {
-    const eventName = el === refs.searchInput ? "input" : "change";
-    el.addEventListener(eventName, render);
-  });
-
-  refs.sortBySelect.addEventListener("change", () => {
-    currentSort = refs.sortBySelect.value;
-    render();
-  });
+  if (refs.imageFileInput) {
+    refs.imageFileInput.addEventListener("change", () => {
+      if (!refs.imageFileHint) return;
+      refs.imageFileHint.textContent =
+        refs.imageFileInput.files && refs.imageFileInput.files[0]
+          ? "Image will replace URL on save."
+          : "Replaces URL if chosen.";
+    });
+  }
 }
 
 // ---------- Init ----------
@@ -557,4 +562,3 @@ document.addEventListener("DOMContentLoaded", () => {
   attachEventListeners();
   render();
 });
-

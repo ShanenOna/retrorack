@@ -48,20 +48,21 @@
 
         <section class="filters-card">
           <div class="filters-row">
-            <div class="field">
+            <div class="field filter-search">
               <label for="searchInput">Search</label>
               <div class="field-with-icon">
-                <span class="icon">🔍</span>
+                <span class="icon" aria-hidden="true">🔍</span>
                 <input
                   id="searchInput"
                   type="search"
-                  placeholder="Search by name, era..."
+                  placeholder="Search by name or era..."
+                  aria-label="Search inventory"
                 />
               </div>
             </div>
             <div class="field">
               <label for="eraFilter">Era</label>
-              <select id="eraFilter">
+              <select id="eraFilter" aria-label="Filter by era">
                 <option value="">All eras</option>
                 <option value="80s">80s</option>
                 <option value="90s">90s</option>
@@ -71,7 +72,7 @@
             </div>
             <div class="field">
               <label for="sizeFilter">Size</label>
-              <select id="sizeFilter">
+              <select id="sizeFilter" aria-label="Filter by size">
                 <option value="">All sizes</option>
                 <option value="S">S</option>
                 <option value="M">M</option>
@@ -81,7 +82,7 @@
             </div>
             <div class="field">
               <label for="statusFilter">Status</label>
-              <select id="statusFilter">
+              <select id="statusFilter" aria-label="Filter by status">
                 <option value="">All</option>
                 <option value="available">Available only</option>
                 <option value="sold">Sold only</option>
@@ -150,20 +151,42 @@
           <input type="hidden" id="itemIdInput" />
 
           <div class="form-grid">
-            <div class="field">
-              <label for="nameInput">Name <span class="required">*</span></label>
+            <div class="field field-span-2">
+              <label for="nameInput">Item name <span class="required">*</span></label>
               <input
                 id="nameInput"
                 type="text"
                 required
                 placeholder="e.g. Cropped graphic tee"
+                autocomplete="off"
               />
+            </div>
+
+            <div class="field field-span-2">
+              <label for="imageUrlInput">Image URL</label>
+              <input
+                id="imageUrlInput"
+                type="url"
+                placeholder="https://... or leave blank"
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="field field-span-2">
+              <label for="imageFileInput">Or upload image</label>
+              <input
+                id="imageFileInput"
+                type="file"
+                accept="image/*"
+                aria-label="Upload image"
+              />
+              <p id="imageFileHint" class="field-hint">Replaces URL if chosen.</p>
             </div>
 
             <div class="field">
               <label for="categoryInput">Category</label>
               <select id="categoryInput">
-                <option value="">Select category</option>
+                <option value="">Select</option>
                 <option value="top">Top</option>
                 <option value="bottom">Bottom</option>
                 <option value="jacket">Jacket</option>
@@ -174,7 +197,7 @@
             <div class="field">
               <label for="eraInput">Era</label>
               <select id="eraInput">
-                <option value="">Select era</option>
+                <option value="">Select</option>
                 <option value="80s">80s</option>
                 <option value="90s">90s</option>
                 <option value="y2k">Y2K</option>
@@ -185,7 +208,7 @@
             <div class="field">
               <label for="sizeInput">Size</label>
               <select id="sizeInput">
-                <option value="">Select size</option>
+                <option value="">Select</option>
                 <option value="S">S</option>
                 <option value="M">M</option>
                 <option value="L">L</option>
@@ -201,6 +224,7 @@
                 step="0.01"
                 min="0"
                 placeholder="0.00"
+                inputmode="decimal"
               />
             </div>
 
